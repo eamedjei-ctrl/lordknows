@@ -24,7 +24,8 @@
 .co-totals div { display: flex; justify-content: space-between; gap: 18px; padding: 4px 0; }
 .co-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
 .co-totals .is-total { font-size: 18px; font-weight: 700; }
-[data-co-empty] .lk-btn { margin-top: 28px; }
+#co-title:focus { outline: none; } /* focused by script, only so it is read out */
+[data-co-done] .lk-btn, [data-co-empty] .lk-btn { margin-top: 28px; }
 .lk-foot-note.co-foot-note { margin: 0; }
 
 @media (max-width: 1099px) {

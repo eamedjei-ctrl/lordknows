@@ -21,7 +21,7 @@
     
     <section class="lk-sec co" aria-labelledby="co-title">
       <div class="lk-head">
-        <h1 class="lk-title" id="co-title">Checkout.</h1>
+        <h1 class="lk-title" id="co-title" tabindex="-1">Checkout.</h1>
       </div>
 
       <div data-co-empty hidden>
@@ -37,8 +37,8 @@
           <p class="co-note">Delivery isn’t included. We’ll contact you to arrange it.</p>
         </aside>
 
-        <form class="co-form" data-co-form data-payments="off">
-          <p class="co-error">Online payment isn’t available yet. To order, email <a class="co-link" href="mailto:hello@lordknows.com">hello@lordknows.com</a>.</p>
+        <form class="co-form" data-co-form data-payments="request">
+          <p class="co-error" data-co-closed>Online payment isn’t available yet. To order, email <a class="co-link" href="mailto:hello@lordknows.com">hello@lordknows.com</a>.</p>
           <h2 class="co-h">Your details</h2>
           <label class="co-field"><span>Full name</span>
             <input name="name" autocomplete="name" required minlength="2" maxlength="120"></label>
@@ -55,8 +55,13 @@
             <input name="city" autocomplete="address-level2" required minlength="2" maxlength="120"></label>
           <p class="co-error" role="alert" data-co-error></p>
           <button class="lk-btn" data-co-pay disabled>Pay</button>
+          <p class="co-note" data-co-open hidden>Nothing is charged now. We’ll contact you to confirm your order, payment and delivery.</p>
           
         </form>
+      </div>
+      <div data-co-done hidden>
+        <p class="lk-sub">We’ll contact you to confirm it. Your order number is <strong data-co-ref></strong>.</p>
+        <a class="lk-btn" data-co-track target="_blank" rel="noopener">Track it on Telegram</a>
       </div>
       <noscript><p class="lk-sub">Checkout needs JavaScript turned on.</p></noscript>
     </section>

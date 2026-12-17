@@ -6,6 +6,7 @@ Writes the pages into netlify/; netlify.toml adds the files from frontend/ when
 Netlify builds. The pages are as they were when this ran, so run it again, commit
 and push after changing anything in the admin. No admin, API or online payment: those need the Python app.
 """
+import json
 import shutil
 from pathlib import Path
 
@@ -28,7 +29,14 @@ def export(out: Path) -> None:
     for path, name in (("/", "index.html"), ("/checkout", "checkout.html")):
         r = client.get(path)
         r.raise_for_status()
-        (out / name).write_text(r.text)
+        # orders from this copy go to the Telegram bot (functions/order.mjs)
+        (out / name).write_text(r.text.replace('data-payments="off"', 'data-payments="request"'))
+    site = client.get("/api/site").json()
+    shop = {"currency": site["currency"], "bundleSaving": site["bundleSaving"],
+            "looks": [[i["id"] for i in look["items"]] for look in site["looks"]],
+            "products": {k: {f: p[f] for f in ("name", "meta", "sizes", "price")} for k, p in site["products"].items()}}
+    (out.parent / "orders" / "catalogue.mjs").write_text(
+        "// Written by backend/app/export.py\nexport default " + json.dumps(shop, ensure_ascii=False, indent=1) + ";\n")
     rules = "".join(f"  {k}: {r.headers[k]}\n" for k in KEEP if k in r.headers)
     (out / "_headers").write_text(f"/*\n{rules}")
 

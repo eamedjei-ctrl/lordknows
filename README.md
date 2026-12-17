@@ -87,10 +87,14 @@ Open http://127.0.0.1:8000 (site) and http://127.0.0.1:8000/admin (dashboard). T
 Changing a table: edit `app/models.py`, then
 `../.venv/bin/alembic revision --autogenerate -m "what changed"` and check the file it writes.
 
-## Browse-only copy on Netlify
+## Copy on Netlify, with orders in Telegram
 
 Netlify can't run the Python app, so it serves saved pages: the looks, shop and
-bag work; the admin and online payment don't, and checkout asks people to email.
+bag work; the admin and online payment don't. Checkout sends an unpaid order to
+your Telegram bot (`functions/`, `orders/`), where you move it from New to
+Delivered. `/sales` shows what sold, `/orders` what's open. Orders are kept in
+Netlify Blobs. Connect the bot once with `node orders/setup.mjs`; until then
+checkout asks people to email. Tests: `npm test`.
 After changing anything in the admin, run `../.venv/bin/python -m app.export` in
 `backend/`, then commit and push.
 

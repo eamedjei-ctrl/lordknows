@@ -33,7 +33,9 @@
   const error = $('[data-co-error]');
   const list = $('[data-co-items]');
   const totals = $('[data-co-totals]');
-  const live = form.dataset.payments === 'on';
+  const live = form.dataset.payments === 'on'; // pay through Paystack
+  let ordering = false; // or send the order to the shop, unpaid (the Netlify copy)
+  let done = false;
   let total = null;
   let latest = 0;
   let paying = false;
@@ -62,10 +64,11 @@
     return false;
   }
 
+  const payLabel = () => (ordering ? 'Place order' : total ? `Pay ${money(total)}` : 'Pay');
   const row = (label, value, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}</dd></div>`;
 
   async function render() {
-    if (paying) return; // the order is fixed once payment is opening
+    if (paying || done) return; // the order is fixed once payment is opening
     const empty = !Bag.items.length;
     $('[data-co-empty]').hidden = !empty;
     $('[data-co-body]').hidden = empty;
@@ -83,10 +86,10 @@
       error.textContent = '';
       total = q.total;
       totals.innerHTML = total === null
-        ? row('Total', 'Not available yet', 'is-total')
+        ? row('Total', ordering ? 'We’ll confirm it' : 'Not available yet', 'is-total')
         : (q.saving ? row('Subtotal', money(q.subtotal)) + row('Full look saving', `−${money(q.saving)}`) : '') + row('Total', money(total), 'is-total');
-      pay.textContent = total ? `Pay ${money(total)}` : 'Pay';
-      pay.disabled = !live || !total;
+      pay.textContent = payLabel();
+      pay.disabled = !ordering && (!live || !total);
       if (live && !total) error.textContent = 'Some pieces in your bag don’t have a price yet, so they can’t be paid for online.';
     } catch (err) {
       if (turn !== latest) return;
@@ -103,17 +106,32 @@
 
   pay.addEventListener('click', (e) => { if (pay.type === 'button') { e.preventDefault(); render(); } });
 
+  async function placeOrder() {
+    const { reference, track } = await post('/api/order', { ...Object.fromEntries(new FormData(form)), items: Bag.items });
+    done = true;
+    Bag.items = [];
+    Bag.save();
+    $('[data-co-body]').hidden = true;
+    $('[data-co-done]').hidden = false;
+    $('[data-co-ref]').textContent = reference;
+    $('[data-co-track]').href = track;
+    $('#co-title').textContent = 'Order placed.';
+    $('#co-title').focus();
+    scrollTo(0, 0);
+  }
+
   const setPaying = (on) => { paying = on; list.inert = on; };
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!live || !total || pay.disabled) return;
+    if (pay.disabled || !(ordering || (live && total))) return;
     error.textContent = '';
     setPaying(true);
     pay.disabled = true;
-    pay.textContent = 'Opening payment…';
+    pay.textContent = ordering ? 'Placing order…' : 'Opening payment…';
     const items = Bag.items.map((i) => ({ ...i }));
     try {
+      if (ordering) { await placeOrder(); return; }
       if (await alreadyPaying()) return;
       const { url, reference } = await post('/api/checkout', { ...Object.fromEntries(new FormData(form)), items, total: total.toFixed(2) });
       Started.add(reference, items);
@@ -122,7 +140,7 @@
       setPaying(false);
       error.textContent = err.message;
       pay.disabled = false;
-      pay.textContent = `Pay ${money(total)}`;
+      pay.textContent = payLabel();
     }
   });
   // Coming back with the browser's Back button: unlock the page and check that payment.
@@ -134,5 +152,14 @@
   });
 
   if (live) alreadyPaying().catch(() => {});
+  if (form.dataset.payments === 'request') {
+    fetch('/api/order').then((r) => r.json()).then((r) => {
+      if (!r.open) return;
+      ordering = true;
+      $('[data-co-closed]').hidden = true;
+      $('[data-co-open]').hidden = false;
+      render();
+    }).catch(() => { /* ordering stays closed and the page says to email */ });
+  }
   render();
 })();

@@ -1,0 +1,7 @@
+{
+  "name": "lordknows-orders",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test orders/" },
+  "dependencies": { "@netlify/blobs": "^10.0.0" }
+}
