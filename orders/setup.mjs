@@ -38,15 +38,16 @@ async function main() {
   await tg('deleteWebhook', { drop_pending_updates: true });
 
   const code = String(randomInt(100000, 1000000));
-  console.log(`\nFound @${bot.username}. Open https://t.me/${bot.username} , press Start, and send it this code: ${code}`);
+  console.log(`\nFound @${bot.username}. Telegram is opening: press Start in the bot's chat.\nIf nothing happens, send the bot this code: ${code}`);
+  try { execFileSync('open', [`tg://resolve?domain=${bot.username}&start=${code}`], { stdio: 'ignore' }); } catch { /* not a Mac, or no Telegram app: the code still works */ }
   let owner; let offset;
-  for (const end = Date.now() + 10 * 60_000; !owner && Date.now() < end;) {
+  for (const end = Date.now() + 60 * 60_000; !owner && Date.now() < end;) {
     for (const u of await tg('getUpdates', { offset, timeout: 5 })) {
       offset = u.update_id + 1;
-      if (u.message?.chat.type === 'private' && u.message.text?.trim() === code) owner = u.message.from.id;
+      if (u.message?.chat.type === 'private' && u.message.text?.replace('/start', '').trim() === code) owner = u.message.from.id;
     }
   }
-  if (!owner) throw new Error('I didn’t get the code within 10 minutes. Run this again.');
+  if (!owner) throw new Error('I didn’t get the code within an hour. Run this again.');
   await tg('getUpdates', { offset, timeout: 0 });
   console.log('Got it. Saving the settings on Netlify…');
 
