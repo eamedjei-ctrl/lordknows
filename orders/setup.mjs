@@ -16,19 +16,23 @@ function askHidden(question) {
     stdin.setRawMode(true); stdin.resume(); stdin.setEncoding('utf8');
     let value = '';
     stdin.on('data', function read(chunk) {
-      for (const c of chunk) {
-        if (c === '\u0003') { stdout.write('\n'); process.exit(1); }
-        if (c === '\r' || c === '\n') { stdin.setRawMode(false); stdin.pause(); stdin.off('data', read); stdout.write('\n'); resolve(value.trim()); return; }
-        if (c === '\u007f') value = value.slice(0, -1); else value += c;
-      }
+      if (chunk.includes('\u0003')) { stdout.write('\n'); process.exit(1); }
+      if (chunk === '\u007f') { value = value.slice(0, -1); return; }
+      // only a lone Enter finishes: a pasted message may contain line breaks
+      if (chunk === '\r' || chunk === '\n') { stdin.setRawMode(false); stdin.pause(); stdin.off('data', read); stdout.write('\n'); resolve(value); return; }
+      value += chunk;
     });
   });
 }
 
 async function main() {
   if (!process.stdin.isTTY) throw new Error('Run this in a terminal window.');
-  const token = await askHidden('Paste the token from BotFather (it stays hidden), then press Enter: ');
-  if (!/^\d+:[\w-]{30,}$/.test(token)) throw new Error('That doesn’t look like a bot token. Copy the whole line BotFather gave you.');
+  let token;
+  while (!token) {
+    const pasted = await askHidden('Paste the token from BotFather (it stays hidden), then press Enter: ');
+    token = pasted.match(/\d{6,}:[\w-]{30,}/)?.[0]; // the whole BotFather message works too
+    if (!token) console.log(pasted.trim() ? 'There’s no bot token in that. It’s numbers, a colon, then about 35 letters and numbers. Copy it again and try once more.\n' : 'Nothing was pasted. Copy the token, click this window, and press Cmd+V.\n');
+  }
   const tg = telegram(token);
   const bot = await tg('getMe', {});
   await tg('deleteWebhook', { drop_pending_updates: true });
