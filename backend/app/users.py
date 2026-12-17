@@ -10,17 +10,17 @@ import sys
 
 from sqlalchemy import delete, func, select
 
-from .auth import MIN_PASSWORD, hash_password
+from .auth import hash_password, password_problem
 from .config import settings
 from .db import SessionLocal
 from .models import AdminSession, User
 
 
-def ask_password() -> str:
+def ask_password(email: str = "") -> str:
     while True:
         pw = getpass.getpass("Password: ")
-        if len(pw) < MIN_PASSWORD:
-            print(f"Use at least {MIN_PASSWORD} characters.")
+        if problem := password_problem(pw, email):
+            print(problem)
         elif pw != getpass.getpass("Again: "):
             print("Those don't match.")
         else:
@@ -40,8 +40,8 @@ def main(args: list[str]) -> int:
             if not (settings.admin_email and settings.admin_password):
                 print("No admin users yet. Set ADMIN_EMAIL and ADMIN_PASSWORD, or run: python -m app.users create EMAIL")
                 return 0
-            if len(settings.admin_password) < MIN_PASSWORD:
-                print(f"ADMIN_PASSWORD must be at least {MIN_PASSWORD} characters; no admin created.")
+            if problem := password_problem(settings.admin_password, settings.admin_email):
+                print(f"ADMIN_PASSWORD isn't strong enough ({problem}); no admin created.")
                 return 1
             db.add(User(email=settings.admin_email.strip().lower(), name="Admin",
                         password_hash=hash_password(settings.admin_password)))
@@ -55,13 +55,13 @@ def main(args: list[str]) -> int:
                 if user:
                     print("That email already has an account; use reset.")
                     return 1
-                user = User(email=email, name=args[2] if len(args) > 2 else "", password_hash=hash_password(ask_password()))
+                user = User(email=email, name=args[2] if len(args) > 2 else "", password_hash=hash_password(ask_password(email)))
                 db.add(user)
             else:
                 if not user:
                     print("No account with that email.")
                     return 1
-                user.password_hash = hash_password(ask_password())
+                user.password_hash = hash_password(ask_password(email))
                 user.is_active = True
                 db.execute(delete(AdminSession).where(AdminSession.user_id == user.id))
             db.commit()

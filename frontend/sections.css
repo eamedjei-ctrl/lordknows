@@ -37,7 +37,7 @@
 .lk-btn { transition: background .3s ease, color .3s ease, transform .5s cubic-bezier(.16, 1, .3, 1), box-shadow .5s cubic-bezier(.16, 1, .3, 1); }
 .lk-btn:hover { background: #333; transform: translateY(-1px); box-shadow: 0 14px 28px -18px rgb(21 20 19 / .7); }
 .lk-btn:active { transform: translateY(0) scale(.985); transition-duration: .12s; }
-.lk-btn:disabled { background: #c8c8c8; cursor: default; }
+.lk-btn:disabled { background: #c8c8c8; cursor: default; transform: none; box-shadow: none; }
 .lk-btn:focus-visible, .lk-filter:focus-visible, .lk-pill:focus-visible, .lk-look-btn:focus-visible { outline: 2px solid #151413; outline-offset: 3px; }
 
 /* ---------------- The Collection ---------------- */

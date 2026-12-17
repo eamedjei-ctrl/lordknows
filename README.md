@@ -12,6 +12,7 @@ backend/
     models.py              tables: media, lines, products, looks, content blocks
     content.py             the editable page sections and their fields
     routers/public.py      /  and  /api/site
+    routers/checkout.py    /checkout  (payment through Paystack, see paystack.py)
     routers/admin.py       /api/admin/*  (the CMS API)
     routers/auth.py        /api/auth/*   (sign in / out, change password)
     admin/                 the admin dashboard (plain JS, no build step)
@@ -41,11 +42,29 @@ Interactive docs: `/api/docs`.
 - The dashboard is at `/admin`. Sign-in uses a secure, HttpOnly session cookie
   (14 days); every change also needs the session's CSRF token, which the
   dashboard sends automatically.
-- Passwords are hashed with scrypt; repeated failed sign-ins are refused for 15 minutes.
+- Passwords are hashed with scrypt and must not be common or contain the email.
+  Failed sign-ins are recorded in the database: 10 per address or 20 per
+  account in 15 minutes, then refused. Sessions end after 3 idle days.
+- Sign-ins and changes sent from another website are refused (Origin check +
+  CSRF token). Request bodies are capped (1 MB; 25 MB for photo uploads).
+- Sign-ins, failed attempts and account changes are logged (Coolify › Logs).
 - **First admin:** on start, if there are no users, one is created from
   `ADMIN_EMAIL` / `ADMIN_PASSWORD`. Or from a shell:
   `python -m app.users create you@example.com "Your Name"`.
   Forgotten password: `python -m app.users reset you@example.com`.
+
+## Payments
+
+`/checkout` takes the bag, contact details and address, then sends the customer
+to Paystack's page to pay by card or mobile money.
+
+- Set `PAYSTACK_SECRET_KEY` (use the `sk_test_` key first). Until then the page
+  shows but the Pay button is off.
+- Every piece needs a price (admin › Products). A bag with an unpriced piece can't be paid for.
+- Complete looks get the full-look saving from Site settings.
+- Orders are read in the Paystack dashboard: each payment carries the pieces,
+  sizes, name, phone and address. They aren't stored in this database.
+- Delivery isn't charged at checkout.
 
 ## Run locally
 
@@ -77,6 +96,8 @@ Changing a table: edit `app/models.py`, then
 3. Deploy. On start the app migrates the database, loads the launch catalogue
    if it's empty, and creates your admin account if there are no users.
 4. Sign in at `https://<your domain>/admin` and change the password under My account.
+5. Once the domain works, set `ALLOWED_HOSTS` (e.g. `lordknows.com,www.lordknows.com`)
+   so the app only answers to your own domain, and redeploy.
 
 Two persistent volumes hold the data: `lk-pgdata` (database) and `lk-media`
 (uploaded images, at `/data/media`). Back up both.

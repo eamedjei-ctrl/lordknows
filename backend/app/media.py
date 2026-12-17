@@ -6,6 +6,7 @@ with one file per width (never wider than the original), and served at /media/.
 """
 import secrets
 import shutil
+import warnings
 from datetime import date
 from io import BytesIO
 
@@ -18,6 +19,7 @@ WIDTHS = (240, 640, 720, 1080, 1400, 2000)
 # Runway looks are drawn in a 9:16 frame; uploads for looks are fitted into one.
 LOOK_FRAME = (1080, 1920)
 Image.MAX_IMAGE_PIXELS = 60_000_000
+ALLOWED_FORMATS = ("JPEG", "PNG", "WEBP", "AVIF", "GIF")
 
 
 def pick(m: Media | None, width: int) -> str | None:
@@ -49,9 +51,13 @@ def save_upload(data: bytes, filename: str, *, alt: str = "", frame: str | None 
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise BadImage(f"Image is larger than {settings.max_upload_mb} MB.")
     try:
-        im = Image.open(BytesIO(data))
-        im.load()
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as e:
+        with warnings.catch_warnings():
+            # refuse oversized "decompression bomb" images instead of just warning
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            # photo formats only: never hand other formats (EPS, PDF, ...) to their decoders
+            im = Image.open(BytesIO(data), formats=ALLOWED_FORMATS)
+            im.load()
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as e:
         raise BadImage("That file isn't an image we can read (use JPG, PNG, WebP or AVIF).") from e
     im = ImageOps.exif_transpose(im)
     has_alpha = im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info

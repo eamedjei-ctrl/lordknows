@@ -1,0 +1,136 @@
+/* Lord Knows — checkout. Uses the bag and catalogue from runway.js (window.LordKnows). */
+(() => {
+  'use strict';
+  const { Bag, BagRows, money } = window.LordKnows;
+  const $ = (s) => document.querySelector(s);
+  // Payments started from this browser and what was in the bag for each, so a
+  // finished one is recognised even if the customer never came back from Paystack.
+  const Started = {
+    KEY: 'lk-checkout-started',
+    all() { try { const v = JSON.parse(localStorage.getItem(this.KEY)); return Array.isArray(v) ? v : []; } catch { return []; } },
+    save(list) { try { localStorage.setItem(this.KEY, JSON.stringify(list.slice(-5))); } catch { /* storage blocked */ } },
+    add(reference, items) { this.save([...this.all(), { reference, items }]); },
+    drop(reference) { this.save(this.all().filter((s) => s.reference !== reference)); },
+  };
+
+  // Back from Paystack: take the paid pieces out of the bag, once.
+  const result = $('[data-result]');
+  if (result) {
+    const { result: outcome, reference } = result.dataset;
+    const order = Started.all().find((s) => s.reference === reference);
+    if (outcome === 'paid' && order) {
+      Started.drop(reference);
+      order.items.forEach(({ id, quantity }) => {
+        const left = Bag.items.find((e) => e.id === id);
+        if (left) Bag.setQty(id, left.quantity - quantity);
+      });
+    }
+    return;
+  }
+
+  const form = $('[data-co-form]');
+  const pay = $('[data-co-pay]');
+  const error = $('[data-co-error]');
+  const list = $('[data-co-items]');
+  const totals = $('[data-co-totals]');
+  const live = form.dataset.payments === 'on';
+  let total = null;
+  let latest = 0;
+  let paying = false;
+
+  async function post(url, body) {
+    let r;
+    try {
+      r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    } catch { throw new Error('We couldn’t connect. Check your internet and try again.'); }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Please check your details and try again.');
+    return data;
+  }
+
+  // Already paid, or still being approved (mobile money)? Show that instead of charging again.
+  async function alreadyPaying() {
+    for (const { reference } of Started.all()) {
+      const r = await fetch(`/api/checkout/status?reference=${encodeURIComponent(reference)}`).catch(() => null);
+      const state = r?.ok ? (await r.json()).result : 'unknown';
+      if (state === 'paid' || state === 'pending') {
+        location.assign(`/checkout/complete?reference=${encodeURIComponent(reference)}`);
+        return true;
+      }
+      if (state === 'unknown') throw new Error('We couldn’t check your last payment. Please try again in a minute.');
+    }
+    return false;
+  }
+
+  const row = (label, value, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}</dd></div>`;
+
+  async function render() {
+    if (paying) return; // the order is fixed once payment is opening
+    const empty = !Bag.items.length;
+    $('[data-co-empty]').hidden = !empty;
+    $('[data-co-body]').hidden = empty;
+    const turn = ++latest;
+    total = null;
+    pay.disabled = true;
+    pay.type = 'submit';
+    if (empty) return;
+    list.innerHTML = BagRows.html();
+    try {
+      const q = await post('/api/checkout/quote', { items: Bag.items });
+      if (turn !== latest) return; // the bag changed while this was loading
+      error.textContent = '';
+      total = q.total;
+      totals.innerHTML = total === null
+        ? row('Total', 'Not available yet', 'is-total')
+        : (q.saving ? row('Subtotal', money(q.subtotal)) + row('Full look saving', `−${money(q.saving)}`) : '') + row('Total', money(total), 'is-total');
+      pay.textContent = total ? `Pay ${money(total)}` : 'Pay';
+      pay.disabled = !live || !total;
+      if (live && !total) error.textContent = 'Some pieces in your bag don’t have a price yet, so they can’t be paid for online.';
+    } catch (err) {
+      if (turn !== latest) return;
+      totals.innerHTML = '';
+      error.textContent = err.message;
+      pay.type = 'button'; // asks for the total again (see the click below)
+      pay.textContent = 'Try again';
+      pay.disabled = false;
+    }
+  }
+
+  BagRows.listen(list, () => $('[data-co-empty] a'));
+  document.addEventListener('lk:bag', render);
+
+  pay.addEventListener('click', (e) => { if (pay.type === 'button') { e.preventDefault(); render(); } });
+
+  const setPaying = (on) => { paying = on; list.inert = on; };
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!live || !total || pay.disabled) return;
+    error.textContent = '';
+    setPaying(true);
+    pay.disabled = true;
+    pay.textContent = 'Opening payment…';
+    const items = Bag.items.map((i) => ({ ...i }));
+    try {
+      if (await alreadyPaying()) return;
+      const { url, reference } = await post('/api/checkout', { ...Object.fromEntries(new FormData(form)), items, total: total.toFixed(2) });
+      Started.add(reference, items);
+      location.assign(url);
+    } catch (err) {
+      setPaying(false);
+      error.textContent = err.message;
+      pay.disabled = false;
+      pay.textContent = `Pay ${money(total)}`;
+    }
+  });
+  // Coming back with the browser's Back button: unlock the page and check that payment.
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    setPaying(false);
+    render();
+    if (live) alreadyPaying().catch(() => {});
+  });
+
+  if (live) alreadyPaying().catch(() => {});
+  render();
+})();

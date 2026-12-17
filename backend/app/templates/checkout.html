@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+{#- Checkout and the page Paystack returns to (app/routers/checkout.py). -#}
+{%- set mail = S.contact_email %}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f3eee2">
+  <meta name="robots" content="noindex">
+  <title>Checkout — Lord Knows</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/runway.css">
+  <link rel="stylesheet" href="/sections.css">
+  <link rel="stylesheet" href="/checkout.css">
+</head>
+<body>
+  <header class="site-header">
+    <a href="/" class="brand" aria-label="Runway home"><span class="brand-mark">Lord Knows</span></a>
+    <nav aria-label="Main navigation"><a href="/#shop">Back to shop</a></nav>
+  </header>
+
+  <main>
+    {% if result %}
+    <section class="lk-sec co" data-result="{{ result }}" data-reference="{{ reference }}">
+      <div class="lk-head">
+        {% if result == "paid" %}
+        <h1 class="lk-title">Payment received.</h1>
+        <p class="lk-sub">Thank you. You paid {{ amount }}. We’ll contact you to arrange delivery.</p>
+        {% elif result == "failed" %}
+        <h1 class="lk-title">Payment didn’t go through.</h1>
+        <p class="lk-sub">Your order hasn’t been paid for. Your bag is still saved, so you can try again.</p>
+        {% elif result == "pending" %}
+        <h1 class="lk-title">Payment is processing.</h1>
+        <p class="lk-sub">Your payment isn’t confirmed yet. Please don’t pay again. Reload this page in a minute to check.</p>
+        {% else %}
+        <h1 class="lk-title">We couldn’t check your payment.</h1>
+        <p class="lk-sub">Please don’t pay again yet. Reload this page in a minute to check.</p>
+        {% endif %}
+        <p class="lk-sub">Reference: {{ reference }}{% if mail %}<br>Questions? <a class="co-link" href="mailto:{{ mail }}">{{ mail }}</a>{% endif %}</p>
+      </div>
+      {% if result == "failed" %}<a class="lk-btn" href="/checkout">Try again</a>
+      {% elif result == "paid" %}<a class="lk-btn" href="/#shop">Back to shop</a>{% endif %}
+    </section>
+    {% else %}
+    <section class="lk-sec co" aria-labelledby="co-title">
+      <div class="lk-head">
+        <h1 class="lk-title" id="co-title">Checkout.</h1>
+      </div>
+
+      <div data-co-empty hidden>
+        <p class="lk-sub">Your bag is empty.</p>
+        <a class="lk-btn" href="/#shop">Back to shop</a>
+      </div>
+
+      <div class="co-grid" data-co-body hidden>
+        <aside class="co-summary" aria-labelledby="co-summary-title">
+          <h2 class="co-h" id="co-summary-title">Your bag</h2>
+          <div data-co-items></div>
+          <dl class="co-totals" aria-live="polite" data-co-totals></dl>
+          <p class="co-note">Delivery isn’t included. We’ll contact you to arrange it.</p>
+        </aside>
+
+        <form class="co-form" data-co-form data-payments="{{ 'on' if payments_on else 'off' }}">
+          {% if not payments_on %}<p class="co-error">Online payment isn’t available yet.{% if mail %} To order, email <a class="co-link" href="mailto:{{ mail }}">{{ mail }}</a>.{% endif %}</p>{% endif %}
+          <h2 class="co-h">Your details</h2>
+          <label class="co-field"><span>Full name</span>
+            <input name="name" autocomplete="name" required minlength="2" maxlength="120"></label>
+          <div class="co-pair">
+            <label class="co-field"><span>Email</span>
+              <input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+            <label class="co-field"><span>Phone</span>
+              <input type="tel" name="phone" autocomplete="tel" required pattern="\+?[0-9 \(\)\-]{7,20}" title="A phone number, like 024 123 4567"></label>
+          </div>
+          <h2 class="co-h">Delivery</h2>
+          <label class="co-field"><span>Address</span>
+            <input name="address" autocomplete="street-address" required minlength="3" maxlength="300"></label>
+          <label class="co-field"><span>Town or city</span>
+            <input name="city" autocomplete="address-level2" required minlength="2" maxlength="120"></label>
+          <p class="co-error" role="alert" data-co-error></p>
+          <button class="lk-btn" data-co-pay disabled>Pay</button>
+          {% if payments_on %}<p class="co-note">You’ll pay by card or mobile money on Paystack’s secure page.</p>{% endif %}
+        </form>
+      </div>
+      <noscript><p class="lk-sub">Checkout needs JavaScript turned on.</p></noscript>
+    </section>
+    {% endif %}
+  </main>
+
+  <footer class="lk-foot">
+    <div class="lk-foot-in"><p class="lk-foot-note co-foot-note">{{ S.footer_note }}</p></div>
+  </footer>
+
+  <script type="application/json" id="lk-data">{{ data_json }}</script>
+  <script src="/runway.js" defer></script>
+  <script src="/checkout.js" defer></script>
+</body>
+</html>

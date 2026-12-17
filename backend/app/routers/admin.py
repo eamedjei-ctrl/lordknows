@@ -7,7 +7,8 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import check_new_password, hash_password, require_admin
+from ..auth import check_new_password, hash_password, log, require_admin
+from ..config import settings
 from ..content import BLOCKS, media_ids
 from ..db import get_db
 from ..media import BadImage, delete_files, save_upload
@@ -70,8 +71,10 @@ async def upload_media(
 ):
     if frame not in (None, "", "look"):
         raise HTTPException(422, 'frame must be "look" or empty.')
+    # read at most the limit (+1 byte to detect "too big") so a huge upload can't fill memory
+    data = await file.read(settings.max_upload_mb * 1024 * 1024 + 1)
     try:
-        m = save_upload(await file.read(), file.filename or "upload", alt=alt, frame=frame or None)
+        m = save_upload(data, file.filename or "upload", alt=alt, frame=frame or None)
     except BadImage as e:
         raise HTTPException(422, str(e)) from e
     db.add(m)
@@ -343,11 +346,12 @@ def list_users(db: DB):
 
 
 @router.post("/users", status_code=201)
-def create_user(body: UserIn, db: DB):
-    check_new_password(body.password)
+def create_user(body: UserIn, db: DB, me: User = Depends(require_admin)):
+    check_new_password(body.password, body.email)
     u = User(email=body.email.strip().lower(), name=body.name.strip(), password_hash=hash_password(body.password))
     db.add(u)
     commit(db, "That email")
+    log.info("user added email=%s by=%s", u.email, me.email)
     return user_out(u)
 
 
@@ -361,7 +365,7 @@ def update_user(user_id: int, body: UserPatch, db: DB, me: User = Depends(requir
     if body.is_active is not None:
         u.is_active = body.is_active
     if body.password is not None:
-        check_new_password(body.password)
+        check_new_password(body.password, u.email)
         u.password_hash = hash_password(body.password)
     if body.is_active is False or body.password is not None:
         db.execute(delete(AdminSession).where(AdminSession.user_id == u.id))  # sign them out
@@ -376,6 +380,7 @@ def delete_user(user_id: int, db: DB, me: User = Depends(require_admin)):
         raise HTTPException(422, "You can't delete your own account.")
     db.delete(u)
     db.commit()
+    log.info("user deleted email=%s by=%s", u.email, me.email)
     return Response(status_code=204)
 
 

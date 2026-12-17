@@ -1,6 +1,6 @@
 /* =========================================================================
    Lord Knows — Try the Look (runway)
-   <runway-section> custom element + a local "styling bag".
+   <runway-section> custom element + the shopping bag.
    ========================================================================= */
 (() => {
   'use strict';
@@ -57,20 +57,7 @@
   };
 
   // ---------------------------------------------------------------------------
-  // Toast
-  // ---------------------------------------------------------------------------
-  let toastTimer;
-  function toast(text) {
-    const el = document.getElementById('bag-status');
-    if (!el) return;
-    el.textContent = text;
-    el.classList.add('is-on');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('is-on'), 2500);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Styling bag (localStorage). A shortlist only: nothing is ordered or paid here.
+  // Shopping bag (localStorage). Paid for on /checkout (checkout.js).
   // ---------------------------------------------------------------------------
   const Bag = {
     KEY: 'runway-styling-bag-v3',
@@ -95,7 +82,6 @@
       });
       this.save();
       this.changed(true);
-      toast(list.length === 1 ? 'Piece saved to your styling bag' : 'Look saved to your styling bag');
     },
     setQty(id, q) {
       const found = this.items.find((e) => e.id === id);
@@ -114,24 +100,57 @@
     },
   };
 
+  // The bag's rows, shared by the bag dialog and the checkout page.
+  const BagRows = {
+    html() {
+      return Bag.items.map((e) => {
+        const { pid, size } = VARIANTS[e.id];
+        const p = PRODUCTS[pid];
+        const step = (d, label, sign, off) => `<button type="button" data-bag-step="${d}" data-bag-id="${esc(e.id)}" aria-label="${label} ${esc(p.name)}"${off ? ' disabled' : ''}>${sign}</button>`;
+        return `<div class="bag-row">
+          <img src="${p.thumb}" alt="" decoding="async">
+          <div>
+            <h3>${esc(p.name)}</h3>
+            <p>${esc(size === 'One size' ? size : `Size ${size}`)} · ${hasPrice(pid) ? money(p.price * e.quantity) : 'Price not set'}</p>
+            <div class="bag-qty">${step(-1, 'One fewer', '−', e.quantity <= 1)}<span aria-label="Quantity">${e.quantity}</span>${step(1, 'One more', '+', e.quantity >= 20)}</div>
+          </div>
+          <button type="button" class="bag-remove" data-bag-remove="${esc(e.id)}" aria-label="Remove ${esc(p.name)}">×</button>
+        </div>`;
+      }).join('');
+    },
+    // Handles + / − / × inside `list`, keeping keyboard focus where it was.
+    listen(list, fallback) {
+      list.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-bag-step], [data-bag-remove]');
+        if (!b) return;
+        const { bagStep: step, bagId, bagRemove } = b.dataset;
+        if (bagRemove) Bag.remove(bagRemove);
+        else Bag.setQty(bagId, Bag.items.find((e) => e.id === bagId).quantity + Number(step));
+        const same = step && [...list.querySelectorAll('[data-bag-step]')].filter((x) => x.dataset.bagId === bagId);
+        const next = same ? same.find((x) => x.dataset.bagStep === step && !x.disabled) || same.find((x) => !x.disabled) : list.querySelector('[data-bag-remove]');
+        (next || fallback())?.focus();
+      });
+    },
+  };
+
   const BagDialog = {
     init() {
       this.dialog = document.getElementById('bag-dialog');
       if (!this.dialog) return;
       this.list = this.dialog.querySelector('#bag-items');
       this.total = this.dialog.querySelector('#bag-total');
-      this.exportBtn = this.dialog.querySelector('#export-bag');
+      this.checkout = this.dialog.querySelector('#bag-checkout');
       document.getElementById('open-bag')?.addEventListener('click', () => this.open());
       const close = () => (window.LordKnows?.softClose || ((d) => d.close()))(this.dialog);
       this.dialog.querySelector('#close-bag')?.addEventListener('click', close);
       this.dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
       this.dialog.addEventListener('click', (e) => {
         const r = this.dialog.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) { close(); return; }
-        const remove = e.target.closest('[data-bag-remove]');
-        if (remove) Bag.remove(remove.dataset.bagRemove);
+        // keyboard "clicks" report 0,0: only a real pointer outside the box closes it
+        if (e.detail && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) close();
       });
-      this.exportBtn?.addEventListener('click', () => this.download());
+      this.dialog.querySelector('#keep-shopping')?.addEventListener('click', close);
+      BagRows.listen(this.list, () => this.dialog.querySelector('#keep-shopping'));
     },
     open() {
       if (!this.dialog) return;
@@ -142,47 +161,16 @@
     render() {
       if (!this.list) return;
       if (!Bag.items.length) {
-        this.list.innerHTML = '<p class="bag-note">Your styling bag is empty. Choose a size beside a piece to save it.</p>';
+        this.list.innerHTML = '<p class="bag-note">Your bag is empty. Choose a size beside a piece to add it.</p>';
         this.total.textContent = '';
       } else {
-        this.list.innerHTML = Bag.items.map((e) => {
-          const v = VARIANTS[e.id];
-          const p = PRODUCTS[v.pid];
-          const size = v.size === 'One size' ? 'One size' : `Size ${v.size}`;
-          const price = hasPrice(v.pid) ? ` · ${money(p.price)}` : '';
-          return `<div class="bag-row">
-            <img src="${p.thumb}" alt="${esc(p.name)}" decoding="async">
-            <div>
-              <h3>${esc(p.name)}</h3>
-              <p>${esc(size)} · Quantity ${e.quantity}${price}</p>
-              <a href="${p.img}" target="_blank" rel="noopener noreferrer">View piece ↗</a>
-            </div>
-            <button type="button" class="bag-remove" data-bag-remove="${esc(e.id)}" aria-label="Remove ${esc(p.name)}">×</button>
-          </div>`;
-        }).join('');
+        this.list.innerHTML = BagRows.html();
         const priced = Bag.items.every((e) => hasPrice(VARIANTS[e.id].pid));
         this.total.textContent = priced
-          ? `Reference subtotal ${money(Bag.items.reduce((sum, e) => sum + PRODUCTS[VARIANTS[e.id].pid].price * e.quantity, 0))}`
+          ? `Subtotal ${money(Bag.items.reduce((sum, e) => sum + PRODUCTS[VARIANTS[e.id].pid].price * e.quantity, 0))}`
           : '';
       }
-      if (this.exportBtn) this.exportBtn.disabled = !Bag.items.length;
-    },
-    download() {
-      if (!Bag.items.length) return;
-      const lines = Bag.items.map((e) => {
-        const v = VARIANTS[e.id];
-        const p = PRODUCTS[v.pid];
-        return `${p.name} · ${v.size === 'One size' ? 'One size' : `Size ${v.size}`} · Quantity ${e.quantity}\n${new URL(p.img, location.href).href}`;
-      });
-      const text = ['RUNWAY — STYLING SHORTLIST', 'Reference prices; no order or payment has been placed.', '', ...lines].join('\n\n');
-      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'runway-outfit-shortlist.txt';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (this.checkout) this.checkout.hidden = !Bag.items.length;
     },
   };
 
@@ -394,7 +382,7 @@
             <div class="rw__bundle-row">
               <div class="rw__bundle-copy">
                 <span class="rw__bundle-title">Complete the look</span>
-                <span class="rw__bundle-note">${priced ? (one ? 'The full look' : `Bundle all ${look.items.length} and save ${Math.round(BUNDLE_SAVING * 100)}%`) : (one ? 'The full look, saved together' : `All ${look.items.length} pieces, saved together`)}</span>
+                <span class="rw__bundle-note">${priced ? (one ? 'The full look' : `Bundle all ${look.items.length} and save ${Math.round(BUNDLE_SAVING * 100)}%`) : (one ? 'The full look' : `All ${look.items.length} pieces, added together`)}</span>
               </div>
               ${priced ? `<div class="rw__bundle-price"><s>${money(full)}</s><strong>${money(bundle)}</strong></div>` : ''}
             </div>
@@ -1032,7 +1020,7 @@
       if (touched) card.dataset.touched = '1';
     }
 
-    async addCards(cards, cta) {
+    async addCards(cards, cta, openBag = true) {
       const panel = cards[0]?.closest('.rw__look-panel');
       const msg = panel?.querySelector('[data-rw-msg]');
       cards.forEach((c) => c.classList.add('is-loading'));
@@ -1041,6 +1029,7 @@
         if (!reduceMotion) await new Promise((r) => setTimeout(r, 420));
         Bag.add(cards.map((c) => ({ id: c.dataset.selected, quantity: 1 })));
         cards.forEach((c) => this.markAdded(c));
+        if (openBag) BagDialog.open();
       } catch (err) {
         if (msg) msg.textContent = (err && err.message) || this.dataset.msgError || 'Couldn’t add to bag. Please try again.';
       } finally {
@@ -1066,7 +1055,7 @@
       const cards = [...panel.querySelectorAll('.rw__item')].filter((c) => !c.classList.contains('is-added'));
       const ready = cards.filter((c) => c.dataset.direct || (c.dataset.touched && c.dataset.selected));
       const pending = cards.filter((c) => !ready.includes(c));
-      if (ready.length) await this.addCards(ready, cta);
+      if (ready.length) await this.addCards(ready, cta, !pending.length); // sizes still to pick: stay here
       if (pending.length) {
         (this.phone ? pending.slice(0, 1) : pending).forEach((c) => this.togglePicker(c, true));
         if (!this.phone) this.reveal(pending[0]);
@@ -1096,7 +1085,11 @@
   Bag.load();
   BagDialog.init();
   Bag.changed(false);
+  // Keep the bag right after the Back button and when it changes in another tab
+  const reloadBag = () => { Bag.load(); Bag.changed(false); };
+  window.addEventListener('pageshow', (e) => { if (e.persisted) reloadBag(); });
+  window.addEventListener('storage', (e) => { if (e.key === Bag.KEY || e.key === null) reloadBag(); });
   // Shared with shop.js (The Collection)
-  window.LordKnows = { PRODUCTS, DATA, Bag, money, hasPrice, BagDialog };
+  window.LordKnows = { PRODUCTS, DATA, Bag, money, hasPrice, BagDialog, BagRows };
   if (!customElements.get('runway-section')) customElements.define('runway-section', RunwaySection);
 })();

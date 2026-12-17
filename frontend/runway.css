@@ -486,7 +486,7 @@ runway-section.rw--js.is-revealed .rw__sub { transition-delay: .26s; }
 runway-section.rw--js.is-revealed .rw__panel-head { transition-delay: .34s; }
 runway-section.rw--js.is-revealed .rw__stage, runway-section.rw--js.is-revealed .rw__panel, runway-section.rw--js.is-revealed .rw__controls { opacity: 1; }
 
-/* ---------- Styling bag dialog and toast ---------- */
+/* ---------- Shopping bag ---------- */
 #bag-dialog { border: 1px solid #d9d2c3; background: var(--lk-cream); color: #151413; padding: 24px; width: min(560px, calc(100vw - 32px)); max-height: 85dvh; overflow: auto; }
 #bag-dialog::backdrop { background: #0005; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .bag-heading { display: flex; justify-content: space-between; gap: 20px; }
@@ -497,18 +497,14 @@ runway-section.rw--js.is-revealed .rw__stage, runway-section.rw--js.is-revealed 
 .bag-row img { width: 60px; height: 80px; object-fit: contain; }
 .bag-row h3 { font-size: 14px; font-weight: 400; margin: 0 0 8px; }
 .bag-row p { font-size: 12px; margin: 0 0 8px; }
-.bag-row a { font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .bag-remove { font-size: 20px; padding: 12px; background: none; border: 0; cursor: pointer; line-height: 1; }
 #bag-total { text-align: right; font-size: 15px; padding: 12px 0; margin: 0; }
-#export-bag { background: #151413; color: #fff; border: 0; padding: 16px 20px; width: 100%; cursor: pointer; }
-#export-bag:disabled { opacity: .4; cursor: default; }
-
-#bag-status {
-  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-  background: #151413; color: #fff; padding: 12px 20px; font-size: 12px;
-  z-index: 2147483002; opacity: 0; transition: opacity .25s; pointer-events: none;
-}
-#bag-status.is-on { opacity: 1; }
+#bag-checkout { width: 100%; margin-bottom: 8px; }
+#keep-shopping { width: 100%; background: transparent; color: var(--lk-ink); box-shadow: inset 0 0 0 1px var(--lk-ink); }
+.bag-qty { display: inline-flex; align-items: center; border: 1px solid #d9d2c3; }
+.bag-qty button { width: 36px; height: 36px; padding: 0; border: 0; background: none; font-size: 16px; cursor: pointer; }
+.bag-qty button:disabled { opacity: .35; cursor: default; }
+.bag-qty span { min-width: 24px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
 
 .rw__sheet-host { display: none; }
 

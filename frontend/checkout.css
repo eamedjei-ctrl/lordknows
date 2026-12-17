@@ -1,0 +1,36 @@
+/* Checkout. Header, titles, buttons, bag rows and footer come from runway.css
+   and sections.css; only the form and the totals are defined here. */
+.co { padding-top: 64px; min-height: 60vh; }
+.co-grid { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 64px; align-items: start; }
+.co-h { margin: 0; font-size: 14px; font-weight: 700; }
+.co-form { display: flex; flex-direction: column; gap: 18px; }
+.co-field + .co-h, .co-pair + .co-h { margin-top: 18px; }
+.co-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.co-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.co-field span { font-size: 13px; font-weight: 700; }
+.co-field input {
+  width: 100%; height: 46px; padding: 0 14px;
+  border: 1px solid var(--muted); border-radius: 0; background: #fff; color: var(--ink);
+  font-size: 16px; /* smaller makes iPhones zoom in on focus */
+}
+.co-field input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.co-error { margin: 0; font-size: 13px; font-weight: 600; color: var(--lk-red-text); }
+.co-error:empty { display: none; }
+.co-note { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.co-link { text-decoration: underline; text-underline-offset: 3px; }
+.co-summary { border-top: 1px solid var(--ink); padding-top: 18px; }
+.co-summary .bag-row img { height: 80px; }
+.co-totals { margin: 0; padding: 18px 0; font-size: 14px; }
+.co-totals div { display: flex; justify-content: space-between; gap: 18px; padding: 4px 0; }
+.co-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.co-totals .is-total { font-size: 18px; font-weight: 700; }
+[data-co-empty] .lk-btn { margin-top: 28px; }
+.lk-foot-note.co-foot-note { margin: 0; }
+
+@media (max-width: 1099px) {
+  .co-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+}
+@media (max-width: 749px) {
+  .co { padding-top: 40px; }
+  .co-pair { grid-template-columns: minmax(0, 1fr); }
+}

@@ -521,7 +521,7 @@
    "key": "thumbs/club-trucker",
    "alt": "Girls’ Club Trucker, Green / white",
    "width": 240,
-   "height": 164,
+   "height": 267,
    "bg": null,
    "fit": "cover",
    "variants": {
@@ -799,6 +799,17 @@
    "variants": {
     "720": "/assets/images/web/friends-at-event-720.webp",
     "1400": "/assets/images/friends-at-event.jpeg"
+   }
+  },
+  {
+   "key": "web/club-trucker-cap",
+   "alt": "Girls’ Club Trucker in green and white, God’s Child Edition",
+   "width": 720,
+   "height": 800,
+   "bg": null,
+   "fit": "cover",
+   "variants": {
+    "720": "/assets/images/web/club-trucker-cap-720.webp"
    }
   }
  ],
@@ -1210,8 +1221,8 @@
     "One size"
    ],
    "price": null,
-   "cutout": true,
-   "image": "cutouts/club-trucker",
+   "cutout": false,
+   "image": "web/club-trucker-cap",
    "thumb": "thumbs/club-trucker",
    "gallery": [
     "web/girls-club-trucker",
@@ -1591,7 +1602,7 @@
    "bundle_saving": 0.1,
    "contact_email": "hello@lordknows.com",
    "footer_note": "Est. MMXXIII · To order, contact Lord Knows at hello@lordknows.com",
-   "bag_note": "A local outfit shortlist. No payment or order is collected here. Contact Lord Knows at hello@lordknows.com to order.",
+   "bag_note": "To order, contact Lord Knows at hello@lordknows.com.",
    "intro_kicker": "Lord Knows — Welcome to the runway"
   },
   "runway": {
@@ -1601,7 +1612,7 @@
   "shop": {
    "kicker": "The Collection",
    "title": "Every piece.",
-   "sub": "Graphic shirts, the stadium set, Girls’ Club and caps. Pick a size and save it to your styling bag."
+   "sub": "Graphic shirts, the stadium set, Girls’ Club and caps. Pick a size and add it to your bag."
   },
   "story": {
    "kicker": "The artwork",

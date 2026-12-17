@@ -8,7 +8,7 @@ from markupsafe import Markup, escape
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..config import BACKEND_DIR
+from ..config import BACKEND_DIR, settings
 from ..db import get_db
 from ..media import pick, picked_size, srcset
 from ..site import ON_TONE, load_site, payload
@@ -42,6 +42,7 @@ def home(request: Request, db: Session = Depends(get_db)):
         "site": site, "data": data, "data_json": page_json(data), "first_look": first_look,
         "media": site.media, "pick": pick, "picked_size": picked_size, "srcset": srcset,
         "em": em, "tone_style": tone_style,
+        "payments_on": bool(settings.paystack_secret_key),
     })
 
 

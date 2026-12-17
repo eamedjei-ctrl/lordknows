@@ -1,6 +1,6 @@
 /* =========================================================================
    Lord Knows — The Collection, photo zoom and section reveals.
-   Uses the catalogue and styling bag from runway.js (window.LordKnows).
+   Uses the catalogue and bag from runway.js (window.LordKnows).
    ========================================================================= */
 (() => {
   'use strict';
@@ -64,8 +64,9 @@
       }
       try {
         Bag.add([{ id: `${card.dataset.pid}/${add.dataset.size}` }]);
-        add.textContent = 'Saved to bag ✓';
+        add.textContent = 'Added to bag ✓';
         add.classList.add('is-added');
+        LK.BagDialog.open();
       } catch (err) {
         add.textContent = 'Couldn’t add. Try again.';
       }

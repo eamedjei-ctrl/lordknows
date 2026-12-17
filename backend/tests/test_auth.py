@@ -36,16 +36,44 @@ def test_login_session_csrf_logout(client):
     assert client.get("/api/admin/products").status_code == 401
 
 
+def _clear_attempts():
+    from sqlalchemy import delete
+    from app.db import SessionLocal
+    from app.models import LoginAttempt
+    with SessionLocal() as db:
+        db.execute(delete(LoginAttempt))
+        db.commit()
+
+
 def test_too_many_failures_are_refused(client):
-    auth._fails.clear()
-    for _ in range(auth._MAX_FAILS):
+    _clear_attempts()
+    for _ in range(auth.MAX_FAILS_PER_IP):
         assert client.post("/api/auth/login", json={"email": "who@example.com", "password": "nope"}).status_code == 401
     assert client.post("/api/auth/login", json={"email": "who@example.com", "password": "nope"}).status_code == 429
-    auth._fails.clear()
+    # stored in the database, so a different server process sees it too
+    from fastapi.testclient import TestClient
+    from app.main import app
+    assert TestClient(app).post("/api/auth/login", json={"email": "who@example.com", "password": "nope"}).status_code == 429
+    _clear_attempts()
+
+
+def test_guessing_one_account_from_many_addresses_is_refused(client):
+    _clear_attempts()
+    from app.db import SessionLocal
+    from app.models import LoginAttempt
+    with SessionLocal() as db:  # 20 failures for one account, from 20 different addresses
+        db.add_all([LoginAttempt(key="email:admin@example.com") for _ in range(auth.MAX_FAILS_PER_EMAIL)])
+        db.commit()
+    r = client.post("/api/auth/login", json={"email": "admin@example.com", "password": "correct horse battery"})
+    assert r.status_code == 429
+    _clear_attempts()
 
 
 def test_manage_users(admin):
     assert admin.post("/api/admin/users", json={"email": "sam@example.com", "name": "Sam", "password": "short"}).status_code == 422
+    for weak in ["password123", "aaaaaaaaaaaa", "sam.mensah2024!", "sam.mensah@example.com"]:
+        r = admin.post("/api/admin/users", json={"email": "sam.mensah@example.com", "password": weak})
+        assert r.status_code == 422, weak
     r = admin.post("/api/admin/users", json={"email": "Sam@Example.com", "name": "Sam", "password": "a long password"})
     assert r.status_code == 201
     sam = r.json()

@@ -11,6 +11,10 @@ services:
       - ADMIN_EMAIL=${ADMIN_EMAIL}
       - ADMIN_PASSWORD=${SERVICE_PASSWORD_ADMIN}
       - MEDIA_ROOT=/data/media
+      # once the domain is set, e.g. lordknows.com,www.lordknows.com (empty = any host)
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-}
+      # Paystack secret key: turns on payment at /checkout
+      - PAYSTACK_SECRET_KEY=${PAYSTACK_SECRET_KEY:-}
     volumes:
       - lk-media:/data/media # uploaded images: persistent
     depends_on:

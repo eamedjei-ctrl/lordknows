@@ -61,7 +61,7 @@
       <a href="#lookbook">Lookbook</a>
       <a href="#community" class="lk-nav-wide">Community</a>
     </nav>
-    <button type="button" id="open-bag" aria-label="Open styling bag">
+    <button type="button" id="open-bag" aria-label="Open bag">
       <svg width="22" height="24" viewBox="0 0 24 26" aria-hidden="true"><path d="M8 10V6.5a4 4 0 0 1 8 0V10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path fill="currentColor" d="M4.6 8h14.8c.5 0 .9.4 1 .9l1.3 14.4c.1.6-.4 1.2-1 1.2H3.3c-.6 0-1.1-.6-1-1.2L3.6 8.9c.1-.5.5-.9 1-.9z"/></svg>
       <span data-cart-count>0</span>
     </button>
@@ -253,16 +253,15 @@
 
   <dialog id="bag-dialog" aria-labelledby="bag-title">
     <div class="bag-heading">
-      <h2 id="bag-title">Your styling bag</h2>
-      <button type="button" id="close-bag" aria-label="Close styling bag">×</button>
+      <h2 id="bag-title">Your bag</h2>
+      <button type="button" id="close-bag" aria-label="Close bag">×</button>
     </div>
-    <p class="bag-note">{{ S.bag_note }}</p>
+    {% if not payments_on %}<p class="bag-note">{{ S.bag_note }}</p>{% endif %}
     <div id="bag-items"></div>
     <p id="bag-total"></p>
-    <button type="button" id="export-bag" disabled>Download outfit shortlist</button>
+    <a class="lk-btn" id="bag-checkout" href="/checkout" hidden>Checkout</a>
+    <button type="button" class="lk-btn" id="keep-shopping">Keep shopping</button>
   </dialog>
-
-  <div id="bag-status" role="status" aria-live="polite"></div>
 
   <script type="application/json" id="lk-data">{{ data_json }}</script>
   <script src="runway.js" defer></script>

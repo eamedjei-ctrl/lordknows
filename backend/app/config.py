@@ -20,7 +20,14 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: str = ""
     session_days: int = 14
+    # Interactive API docs at /api/docs. Off unless asked for: they map every admin route.
+    api_docs: bool = False
+    # Comma-separated host names the site answers to, e.g. "lordknows.com,www.lordknows.com".
+    # Empty = any host (fine behind Coolify's proxy; set it once the domain is known).
+    allowed_hosts: str = ""
     max_upload_mb: int = 25
+    # Paystack secret key (sk_test_... or sk_live_...). Empty = checkout shows, but can't take payment.
+    paystack_secret_key: str = ""
 
     @field_validator("database_url")
     @classmethod

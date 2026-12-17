@@ -122,7 +122,9 @@ function sortable(container, onOrder) {
     const over = e.target.closest('[data-id]');
     if (!over || over === dragged) return;
     const r = over.getBoundingClientRect();
-    over.parentNode.insertBefore(dragged, e.clientY > r.top + r.height / 2 ? over.nextSibling : over);
+    const sameRow = Math.abs(over.getBoundingClientRect().top - dragged.getBoundingClientRect().top) < 8;
+    const after = sameRow ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+    over.parentNode.insertBefore(dragged, after ? over.nextSibling : over);
   });
   container.addEventListener('dragend', () => {
     if (!dragged) return;
@@ -217,32 +219,62 @@ function imageField(label, get, set, { frame = null, hint, optional = false } = 
 }
 
 // ------------------------------------------------------------------ login
+// Photos for the sign-in screen (built-in lookbook shots; one is picked per visit)
+const LOGIN_PHOTOS = ['stadium-trio', 'stadium-friends', 'girls-club-set', 'popup-community', 'black-set', 'girls-club-tee'];
+
 function renderLogin(message = '') {
-  const email = h('input', { type: 'email', name: 'email', autocomplete: 'username', required: true });
-  const password = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true });
+  const photo = LOGIN_PHOTOS[Math.floor(Math.random() * LOGIN_PHOTOS.length)];
+  const email = h('input', { type: 'text', name: 'username', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, placeholder: 'you@example.com' });
+  const password = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, placeholder: '••••••••••' });
+  const eye = h('button', { type: 'button', class: 'pw-toggle', 'aria-label': 'Show password', onclick: () => {
+    const show = password.type === 'password';
+    password.type = show ? 'text' : 'password';
+    eye.textContent = show ? 'Hide' : 'Show';
+    eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    password.focus();
+  } }, 'Show');
+  const caps = h('span', { class: 'caps', hidden: true }, 'Caps Lock is on');
+  const capsCheck = (e) => { if (e.getModifierState) caps.hidden = !e.getModifierState('CapsLock'); };
+  password.addEventListener('keydown', capsCheck);
+  password.addEventListener('keyup', capsCheck);
   const err = h('p', { class: 'error', role: 'alert' }, message);
-  const btn = h('button', { class: 'btn', type: 'submit' }, 'Sign in');
-  const form = h('form', { onsubmit: async (e) => {
+  const btn = h('button', { class: 'btn btn--xl', type: 'submit' }, h('span', null, 'Sign in'), h('span', { class: 'arrow', 'aria-hidden': 'true' }, '→'));
+  const form = h('form', { class: 'login-form', onsubmit: async (e) => {
     e.preventDefault();
     err.textContent = '';
     btn.disabled = true;
+    btn.classList.add('is-loading');
     try {
-      const r = await api('POST', '/api/auth/login', { email: email.value, password: password.value });
+      const r = await api('POST', '/api/auth/login', { email: email.value.trim(), password: password.value });
       state.me = r.user; state.csrf = r.csrf;
       route();
     } catch (ex) {
       err.textContent = ex.message;
+      form.classList.remove('is-shake'); void form.offsetWidth; form.classList.add('is-shake');
       password.select();
-    } finally { btn.disabled = false; }
+    } finally { btn.disabled = false; btn.classList.remove('is-loading'); }
   } },
-  h('div', null, h('div', { class: 'brand' }, 'Lord Knows'), h('p', { class: 'muted', style: { margin: 0 } }, 'Sign in to manage the site.')),
-  field('Email', email), field('Password', password), err, btn);
-  app.replaceChildren(h('div', { class: 'login' }, form));
+  h('div', { class: 'login-head' },
+    h('p', { class: 'kicker' }, 'Admin'),
+    h('h1', null, 'Welcome back.'),
+    h('p', { class: 'muted' }, 'Sign in to edit the runway, the shop and every page of the site.')),
+  field('Email or username', email),
+  h('label', { class: 'field' }, h('span', null, 'Password'), h('div', { class: 'pw' }, password, eye), caps),
+  err, btn,
+  h('a', { class: 'login-back', href: '/' }, '← Back to the site'));
+  app.replaceChildren(h('div', { class: 'login' },
+    h('div', { class: 'login-art', style: { backgroundImage: `url(/assets/images/web/${photo}-720.webp)` } },
+      h('div', { class: 'login-art-shade' }),
+      h('p', { class: 'login-mark' }, 'Lord', h('br'), 'Knows'),
+      h('p', { class: 'login-tag' }, 'Est. MMXXIII'),
+      h('div', { class: 'stripe', 'aria-hidden': 'true' })),
+    h('div', { class: 'login-panel' }, form)));
   email.focus();
 }
 
 // ------------------------------------------------------------------ shell + router
 const NAV = [
+  ['#/home', 'Overview', TONES.ink],
   ['#/looks', 'Looks', TONES.red],
   ['#/products', 'Products', TONES.gold],
   ['#/lines', 'Product lines', TONES.green],
@@ -253,17 +285,21 @@ const NAV = [
 ];
 
 function shell(content) {
-  const hash = location.hash || '#/looks';
+  const hash = location.hash || '#/home';
+  const who = state.me?.name || state.me?.email || '';
+  const initials = (who.match(/[A-Za-z0-9]+/g) || ['?']).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
   app.replaceChildren(h('div', { class: 'shell' },
     h('aside', { class: 'side' },
-      h('div', { class: 'brand' }, 'Lord Knows'),
-      h('div', { class: 'brand-sub kicker' }, 'Admin'),
+      h('a', { class: 'brand', href: '#/home' }, h('span', null, 'Lord'), h('span', null, 'Knows')),
+      h('div', { class: 'brand-sub' }, 'Admin', h('span', { class: 'stripe', 'aria-hidden': 'true' })),
       h('nav', { class: 'nav', 'aria-label': 'Admin' }, NAV.map(([href, label, c]) =>
         h('a', { href, 'aria-current': hash.startsWith(href) ? 'page' : null }, h('span', { class: 'dot', style: { background: c } }), label))),
       h('div', { class: 'side-foot' },
-        h('a', { class: 'btn btn--ghost btn--sm', href: '/', target: '_blank', rel: 'noopener' }, 'View site ↗'),
-        h('button', { class: 'btn btn--ghost btn--sm', type: 'button', onclick: logout }, 'Sign out'),
-        h('span', { class: 'muted small' }, state.me?.email))),
+        h('div', { class: 'me' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials),
+          h('span', { class: 'me-text' }, h('strong', null, state.me?.name || 'Admin'), h('span', null, state.me?.email))),
+        h('div', { class: 'row' },
+          h('a', { class: 'btn btn--side btn--sm', href: '/', target: '_blank', rel: 'noopener' }, 'View site ↗'),
+          h('button', { class: 'btn btn--side btn--sm', type: 'button', onclick: logout }, 'Sign out')))),
     h('main', { class: 'main' }, content)));
 }
 
@@ -276,6 +312,7 @@ async function logout() {
 }
 
 const ROUTES = [
+  [/^#\/home$/, overview],
   [/^#\/looks\/new$/, () => lookEditor(null)],
   [/^#\/looks\/(\d+)$/, (m) => lookEditor(Number(m[1]))],
   [/^#\/looks$/, looksList],
@@ -310,7 +347,7 @@ async function route() {
       state.me = r.user; state.csrf = r.csrf;
     } catch { return; } // api() already showed the login
   }
-  if (!location.hash || location.hash === '#/') { location.replace('#/looks'); return; }
+  if (!location.hash || location.hash === '#/') { location.replace('#/home'); return; }
   lastHash = location.hash;
   for (const [re, view] of ROUTES) {
     const m = location.hash.match(re);
@@ -320,37 +357,75 @@ async function route() {
       return;
     }
   }
-  location.replace('#/looks');
+  location.replace('#/home');
 }
 
 function header(title, sub, ...actions) {
+  // numbered label like the site's sections: "02 — Looks"
+  const i = NAV.findIndex(([href]) => (location.hash || '#/home').startsWith(href));
+  const kicker = i >= 0 ? `${String(i + 1).padStart(2, '0')} — ${NAV[i][1]}` : '';
   return h('div', { class: 'head' },
-    h('div', { class: 'stack' }, h('h1', null, title), sub ? h('p', { class: 'muted', style: { margin: 0 } }, sub) : null),
+    h('div', { class: 'stack' }, kicker ? h('p', { class: 'kicker', style: i >= 0 ? { '--c': NAV[i][2] } : null }, kicker) : null,
+      h('h1', null, title), sub ? h('p', { class: 'muted sub' }, sub) : null),
     h('div', { class: 'row' }, actions));
 }
 
 function saveBar(onSave, extra = []) {
-  const btn = h('button', { class: 'btn', type: 'button' }, 'Save');
+  const btn = h('button', { class: 'btn', type: 'button' }, 'Save changes');
   btn.addEventListener('click', () => onSave(btn));
-  return h('div', { class: 'savebar' }, btn, ...extra, h('span', { class: 'spacer' }), h('span', { class: 'state' }, 'All changes saved'));
+  return h('div', { class: 'savebar' }, h('div', { class: 'savebar-in' }, h('span', { class: 'state' }, 'All changes saved'), h('span', { class: 'spacer' }), ...extra, btn));
+}
+
+// ================================================================== OVERVIEW
+async function overview() {
+  const [looks, products, lines, media, users] = await Promise.all([
+    api('GET', '/api/admin/looks'), api('GET', '/api/admin/products'), api('GET', '/api/admin/lines'), loadMedia(true), api('GET', '/api/admin/users')]);
+  const M = byId(media);
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const priced = products.filter((p) => p.price != null).length;
+  const stat = (n, label, href, tone, note) => h('a', { class: 'stat', href, style: { '--c': tone } },
+    h('span', { class: 'stat-n' }, String(n)), h('span', { class: 'stat-label' }, label), note ? h('span', { class: 'stat-note' }, note) : null);
+  const quick = (label, href, tone, text) => h('a', { class: 'quick', href, style: { '--c': tone } },
+    h('span', { class: 'quick-label' }, label), h('span', { class: 'quick-text' }, text), h('span', { class: 'quick-arrow', 'aria-hidden': 'true' }, '→'));
+  shell([
+    header(`${hello}.`, 'Everything on the Lord Knows site, in one place.',
+      h('a', { class: 'btn btn--ghost', href: '/', target: '_blank', rel: 'noopener' }, 'View the live page ↗')),
+    h('div', { class: 'stats' },
+      stat(looks.filter((l) => l.published).length, 'Looks on the runway', '#/looks', TONES.red, looks.some((l) => !l.published) ? `${looks.filter((l) => !l.published).length} hidden` : null),
+      stat(products.filter((p) => p.published).length, 'Products in the shop', '#/products', TONES.gold, priced < products.length ? `${products.length - priced} without a price` : 'All priced'),
+      stat(lines.length, 'Product lines', '#/lines', TONES.green),
+      stat(media.length, 'Images in the library', '#/media', TONES.flame),
+      stat(users.filter((u) => u.is_active).length, users.filter((u) => u.is_active).length === 1 ? 'Admin user' : 'Admin users', '#/users', TONES.pink)),
+    h('h2', { class: 'section-title' }, 'Quick actions'),
+    h('div', { class: 'quicks' },
+      quick('New look', '#/looks/new', TONES.red, 'Add a photo and pin the pieces'),
+      quick('New product', '#/products/new', TONES.gold, 'Name, sizes, price and photos'),
+      quick('Upload photos', '#/media', TONES.flame, 'Drop new shots into the library'),
+      quick('Edit page text', '#/pages', TONES.pink, 'Headings, story, socials and more')),
+    h('h2', { class: 'section-title' }, 'On the runway now'),
+    h('div', { class: 'strip' }, looks.filter((l) => l.published).map((lk) => h('a', { class: 'strip-item', href: `#/looks/${lk.id}`, title: lk.name, style: { '--tone': TONES[lk.tone] } },
+      h('img', { src: pick(M[lk.image_id], 240), alt: lk.name, loading: 'lazy' })))),
+  ]);
 }
 
 // ================================================================== LOOKS
 async function looksList() {
   const [looks, products, media] = await Promise.all([api('GET', '/api/admin/looks'), api('GET', '/api/admin/products'), loadMedia()]);
   const M = byId(media);
-  const list = h('div', { class: 'list' }, looks.map((lk, i) => h('a', { class: 'item', href: `#/looks/${lk.id}`, 'data-id': lk.id, draggable: 'true' },
-    h('span', { class: 'handle', title: 'Drag to reorder', 'aria-hidden': 'true' }, '⋮⋮'),
-    h('img', { class: 'thumb thumb--tall', src: pick(M[lk.image_id], 240), alt: '' }),
-    h('div', null,
-      h('div', { class: 'title' }, `${String(i + 1).padStart(2, '0')}  ${lk.name}`),
-      h('div', { class: 'meta row' }, swatch(lk.tone), [TONE_NAMES[lk.tone], `${lk.items.length} piece${lk.items.length === 1 ? '' : 's'}`, lk.rack ? 'garment display' : ''].filter(Boolean).join(' · '))),
-    lk.published ? h('span', { class: 'badge' }, 'Live') : h('span', { class: 'badge badge--off' }, 'Hidden'))));
-  sortable(list, (ids) => act(null, () => api('PUT', '/api/admin/looks/order', { ids }).then(() => route()), 'Order saved'));
+  const grid = h('div', { class: 'cards cards--looks' }, looks.map((lk, i) => h('a', { class: 'card card--look', href: `#/looks/${lk.id}`, 'data-id': lk.id, draggable: 'true', style: { '--tone': TONES[lk.tone] } },
+    h('div', { class: 'card-media' },
+      h('img', { src: pick(M[lk.image_id], 640), alt: '', loading: 'lazy', draggable: 'false' }),
+      h('span', { class: 'card-num' }, String(i + 1).padStart(2, '0')),
+      lk.published ? null : h('span', { class: 'badge badge--off card-badge' }, 'Hidden')),
+    h('div', { class: 'card-body' },
+      h('div', { class: 'title' }, lk.name),
+      h('div', { class: 'meta row' }, swatch(lk.tone), [TONE_NAMES[lk.tone], `${lk.items.length} piece${lk.items.length === 1 ? '' : 's'}`].join(' · '))))));
+  sortable(grid, (ids) => act(null, () => api('PUT', '/api/admin/looks/order', { ids }).then(() => route()), 'Order saved'));
   shell([
-    header('Looks', 'The runway, in order. Drag to reorder; open a look to change its photo, colour and pins.',
+    header('Looks', 'The runway, in order. Drag a card to reorder; open one to change its photo, colour and pins.',
       h('a', { class: 'btn', href: '#/looks/new' }, '+ New look')),
-    looks.length ? list : h('div', { class: 'panel empty' }, 'No looks yet.'),
+    looks.length ? grid : h('div', { class: 'panel empty' }, 'No looks yet.'),
     products.length ? null : h('p', { class: 'muted' }, 'Add products first: a look is made of products.'),
   ]);
 }
@@ -484,24 +559,27 @@ async function lookEditor(id) {
 
 // ================================================================== PRODUCTS
 async function productsList() {
-  const [products, lines, media] = await Promise.all([api('GET', '/api/admin/products'), api('GET', '/api/admin/lines'), loadMedia()]);
+  const [products, lines, media, site] = await Promise.all([api('GET', '/api/admin/products'), api('GET', '/api/admin/lines'), loadMedia(), api('GET', '/api/admin/content/site')]);
+  const currency = site.currency || 'GHS';
   const M = byId(media);
   const L = byId(lines);
   let filter = 'all';
-  const list = h('div', { class: 'list' });
+  const list = h('div', { class: 'cards cards--products' });
   const chips = h('div', { class: 'filters' });
   const draw = () => {
     chips.replaceChildren(...[['all', 'All', null], ...lines.map((l) => [String(l.id), l.label, l.tone])].map(([k, label, tone]) =>
       h('button', { type: 'button', class: 'chip', 'aria-pressed': String(filter === k), onclick: () => { filter = k; draw(); } }, tone ? swatch(tone) : null, label)));
     const shown = products.filter((p) => filter === 'all' || String(p.line_id) === filter);
-    list.replaceChildren(...shown.map((p) => h('a', { class: 'item', href: `#/products/${p.id}`, 'data-id': p.id, draggable: filter === 'all' ? 'true' : 'false' },
-      h('span', { class: 'handle', 'aria-hidden': 'true', style: filter === 'all' ? null : { visibility: 'hidden' } }, '⋮⋮'),
-      h('img', { class: 'thumb', src: pick(M[p.thumb_id] || M[p.image_id], 240), alt: '' }),
-      h('div', null,
+    list.replaceChildren(...shown.map((p) => h('a', { class: 'card card--product', href: `#/products/${p.id}`, 'data-id': p.id, draggable: filter === 'all' ? 'true' : 'false', style: { '--tone': TONES[L[p.line_id]?.tone] || TONES.ink } },
+      h('div', { class: 'card-media' },
+        h('img', { src: pick(M[p.gallery[0]] || M[p.image_id], 640), alt: '', loading: 'lazy', draggable: 'false' }),
+        h('span', { class: 'card-tag' }, swatch(L[p.line_id]?.tone), L[p.line_id]?.tag || L[p.line_id]?.label || ''),
+        p.published ? null : h('span', { class: 'badge badge--off card-badge' }, 'Hidden')),
+      h('div', { class: 'card-body' },
+        h('div', { class: 'meta' }, p.meta),
         h('div', { class: 'title' }, p.name),
-        h('div', { class: 'meta row' }, swatch(L[p.line_id]?.tone), [L[p.line_id]?.label, p.meta, p.price != null ? Number(p.price).toFixed(2) : 'No price'].filter(Boolean).join(' · '))),
-      p.published ? h('span', { class: 'badge' }, 'Live') : h('span', { class: 'badge badge--off' }, 'Hidden'))));
-    if (!shown.length) list.replaceChildren(h('div', { class: 'empty' }, 'No products here yet.'));
+        h('div', { class: 'price' }, p.price != null ? `${currency} ${Number(p.price).toFixed(2)}` : 'No price yet')))));
+    if (!shown.length) list.replaceChildren(h('div', { class: 'panel empty' }, 'No products here yet.'));
   };
   sortable(list, (ids) => filter === 'all' && act(null, () => api('PUT', '/api/admin/products/order', { ids }).then(() => route()), 'Order saved'));
   draw();
@@ -584,7 +662,7 @@ async function productEditor(id) {
       h('div', { class: 'panel stack' },
         h('h2', null, 'Images'),
         h('div', { class: 'grid2' },
-          imageField('Main image', () => p.image_id, (v) => { p.image_id = v; }, { hint: 'Used in the runway panel and the styling bag.' }),
+          imageField('Main image', () => p.image_id, (v) => { p.image_id = v; }, { hint: 'Used in the runway panel and the bag.' }),
           imageField('Thumbnail (optional)', () => p.thumb_id, (v) => { p.thumb_id = v; }, { optional: true, hint: 'Small square image; defaults to the main image.' })),
         h('div', { class: 'row' }, h('label', { class: 'check' }, cutout, 'Main image is a cut-out (transparent background)')),
         h('div', { class: 'field' }, h('span', null, 'Shop photos'), gallery, h('span', { class: 'hint' }, 'The first is the card photo in The Collection, the second shows on hover.'))),
@@ -648,7 +726,7 @@ const SECTIONS = {
     T('title', 'Browser tab title'), A('description', 'Search & share description', 'Shown by Google and when the link is shared.'),
     T('currency', 'Currency code', 'e.g. GHS, USD.'), { key: 'bundle_saving', label: 'Full-look saving (%)', hint: 'Discount shown when someone adds a whole look. 0 = none.', type: 'percent' },
     T('contact_email', 'Contact email'), T('intro_kicker', 'Intro line', 'Under the welcome animation.'),
-    T('footer_note', 'Footer note'), A('bag_note', 'Styling bag note', 'Shown at the top of the styling bag.'),
+    T('footer_note', 'Footer note'), A('bag_note', 'Bag note', 'Shown at the top of the bag until online payment is on.'),
     A('ticker', 'Scrolling band', 'The big moving words under the runway. One phrase per line; leave empty to hide it.'),
     T('instagram', 'Instagram link', 'Full link starting with https://. Social links show in the footer once filled in.'),
     T('tiktok', 'TikTok link'), T('x', 'X (Twitter) link'), T('youtube', 'YouTube link'), T('whatsapp', 'WhatsApp link', 'e.g. https://wa.me/233XXXXXXXXX')] },
