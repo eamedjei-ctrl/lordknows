@@ -1,7 +1,7 @@
 /* Lord Knows — checkout. Uses the bag and catalogue from runway.js (window.LordKnows). */
 (() => {
   'use strict';
-  const { Bag, BagRows, money } = window.LordKnows;
+  const { Bag, BagRows, money, hasPrice } = window.LordKnows;
   const $ = (s) => document.querySelector(s);
   // Payments started from this browser and what was in the bag for each, so a
   // finished one is recognised even if the customer never came back from Paystack.
@@ -76,7 +76,9 @@
     if (empty) return;
     list.innerHTML = BagRows.html();
     try {
-      const q = await post('/api/checkout/quote', { items: Bag.items });
+      // an unpriced piece means no total: no need to ask the server
+      const priced = Bag.items.every((e) => hasPrice(e.id.split('/')[0]));
+      const q = priced ? await post('/api/checkout/quote', { items: Bag.items }) : { total: null };
       if (turn !== latest) return; // the bag changed while this was loading
       error.textContent = '';
       total = q.total;

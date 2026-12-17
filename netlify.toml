@@ -1,0 +1,4 @@
+# Browse-only copy of the site: no admin, API or online payment (see README).
+[build]
+  command = "rm -rf dist && mkdir dist && cp -R frontend/. netlify/. dist/"
+  publish = "dist"

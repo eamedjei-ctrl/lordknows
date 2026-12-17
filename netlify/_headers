@@ -1,0 +1,7 @@
+/*
+  content-security-policy: default-src 'self'; script-src 'self' 'sha256-lOI0741u302KKohSeGrD8CK9G4f0e9N6IOWLTyIO3lo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  x-frame-options: SAMEORIGIN
+  x-content-type-options: nosniff
+  referrer-policy: strict-origin-when-cross-origin
+  permissions-policy: camera=(), microphone=(), geolocation=(), payment=()
+  cross-origin-opener-policy: same-origin

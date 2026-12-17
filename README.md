@@ -87,6 +87,13 @@ Open http://127.0.0.1:8000 (site) and http://127.0.0.1:8000/admin (dashboard). T
 Changing a table: edit `app/models.py`, then
 `../.venv/bin/alembic revision --autogenerate -m "what changed"` and check the file it writes.
 
+## Browse-only copy on Netlify
+
+Netlify can't run the Python app, so it serves saved pages: the looks, shop and
+bag work; the admin and online payment don't, and checkout asks people to email.
+After changing anything in the admin, run `../.venv/bin/python -m app.export` in
+`backend/`, then commit and push.
+
 ## Deploy on Coolify
 
 1. New resource → **Docker Compose** → this repository (`docker-compose.yml`).
