@@ -2,28 +2,13 @@
 // The token goes straight to Telegram and to your Netlify settings; it isn't written to any file here.
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
+import { askHidden } from './prompt.mjs';
 import { telegram } from './shop.mjs';
 
 const SITE = 'https://lordknowss.netlify.app';
 const env = { ...process.env, NETLIFY_SITE_ID: 'df0019a8-42ba-4000-a825-2d3f97d9605e' };
 const netlify = (...args) => execFileSync('npx', ['-y', 'netlify-cli', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function askHidden(question) {
-  return new Promise((resolve) => {
-    const { stdin, stdout } = process;
-    stdout.write(question);
-    stdin.setRawMode(true); stdin.resume(); stdin.setEncoding('utf8');
-    let value = '';
-    stdin.on('data', function read(chunk) {
-      if (chunk.includes('\u0003')) { stdout.write('\n'); process.exit(1); }
-      if (chunk === '\u007f') { value = value.slice(0, -1); return; }
-      // only a lone Enter finishes: a pasted message may contain line breaks
-      if (chunk === '\r' || chunk === '\n') { stdin.setRawMode(false); stdin.pause(); stdin.off('data', read); stdout.write('\n'); resolve(value); return; }
-      value += chunk;
-    });
-  });
-}
 
 async function main() {
   if (!process.stdin.isTTY) throw new Error('Run this in a terminal window.');

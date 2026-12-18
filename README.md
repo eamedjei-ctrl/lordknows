@@ -95,6 +95,13 @@ your Telegram bot (`functions/`, `orders/`), where you move it from New to
 Delivered. `/sales` shows what sold, `/orders` what's open. Orders are kept in
 Netlify Blobs. Connect the bot once with `node orders/setup.mjs`; until then
 checkout asks people to email. Tests: `npm test`.
+
+Payment: when every piece in the bag has a price, checkout sends the customer to
+Moolre's page to pay by mobile money (`orders/moolre.mjs`). An order reaches
+Telegram only once Moolre itself confirms it was paid, for the right amount.
+Connect once with `node orders/moolre-setup.mjs` (keys from app.moolre.com ›
+your wallet's API Service › Security). Money lands in your Moolre wallet;
+withdraw or set payouts to your mobile money number in Moolre.
 After changing anything in the admin, run `../.venv/bin/python -m app.export` in
 `backend/`, then commit and push.
 

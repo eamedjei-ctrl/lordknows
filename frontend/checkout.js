@@ -34,7 +34,8 @@
   const list = $('[data-co-items]');
   const totals = $('[data-co-totals]');
   const live = form.dataset.payments === 'on'; // pay through Paystack
-  let ordering = false; // or send the order to the shop, unpaid (the Netlify copy)
+  let ordering = false; // or send the order to the shop (the Netlify copy)…
+  let moolrePay = false; // …paid on Moolre's page when the bag is priced
   let done = false;
   let total = null;
   let latest = 0;
@@ -64,7 +65,12 @@
     return false;
   }
 
-  const payLabel = () => (ordering ? 'Place order' : total ? `Pay ${money(total)}` : 'Pay');
+  const payLabel = () => (ordering && !(moolrePay && total) ? 'Place order' : total ? `Pay ${money(total)}` : 'Pay');
+  const note = () => {
+    $('[data-co-open]').textContent = moolrePay && total
+      ? 'You’ll pay by mobile money on Moolre’s secure page.'
+      : 'Nothing is charged now. We’ll contact you to confirm your order, payment and delivery.';
+  };
   const row = (label, value, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}</dd></div>`;
 
   async function render() {
@@ -89,6 +95,7 @@
         ? row('Total', ordering ? 'We’ll confirm it' : 'Not available yet', 'is-total')
         : (q.saving ? row('Subtotal', money(q.subtotal)) + row('Full look saving', `−${money(q.saving)}`) : '') + row('Total', money(total), 'is-total');
       pay.textContent = payLabel();
+      note();
       pay.disabled = !ordering && (!live || !total);
       if (live && !total) error.textContent = 'Some pieces in your bag don’t have a price yet, so they can’t be paid for online.';
     } catch (err) {
@@ -107,17 +114,45 @@
   pay.addEventListener('click', (e) => { if (pay.type === 'button') { e.preventDefault(); render(); } });
 
   async function placeOrder() {
-    const { reference, track } = await post('/api/order', { ...Object.fromEntries(new FormData(form)), items: Bag.items });
+    const { reference, track, pay: payUrl } = await post('/api/order', { ...Object.fromEntries(new FormData(form)), items: Bag.items });
+    if (payUrl) { location.assign(payUrl); return; } // the bag empties once Moolre confirms
+    finish(reference, track, 'Order placed.', 'We’ll contact you to confirm it.');
+  }
+
+  function finish(reference, track, title, text) {
     done = true;
     Bag.items = [];
     Bag.save();
+    $('[data-co-empty]').hidden = true;
     $('[data-co-body]').hidden = true;
     $('[data-co-done]').hidden = false;
-    $('[data-co-ref]').textContent = reference;
+    $('[data-co-done-text]').textContent = `${text} Your order number is ${reference}.`;
     $('[data-co-track]').href = track;
-    $('#co-title').textContent = 'Order placed.';
+    $('[data-co-track]').hidden = !track;
+    $('#co-title').textContent = title;
     $('#co-title').focus();
     scrollTo(0, 0);
+  }
+
+  // Back from Moolre: wait for Moolre to confirm the payment.
+  async function awaitPayment(reference) {
+    done = true;
+    $('[data-co-body]').hidden = true;
+    $('[data-co-empty]').hidden = true;
+    $('#co-title').textContent = 'Checking your payment…';
+    for (let i = 0; i < 40; i++) {
+      const r = await fetch(`/api/order?reference=${encodeURIComponent(reference)}`).then((x) => x.json()).catch(() => ({}));
+      if (r.payment === 'paid') return finish(reference, r.track, 'Payment received.', 'Thank you. We’ll contact you to arrange delivery.');
+      if (r.payment === 'failed' || r.payment === undefined) {
+        done = false;
+        $('#co-title').textContent = 'Checkout.';
+        await render(); // (it clears old messages)
+        error.textContent = 'Your payment didn’t go through, so nothing was ordered. Your bag is still here: try again.';
+        return;
+      }
+      await new Promise((ok) => setTimeout(ok, 3000));
+    }
+    finish(reference, '', 'Payment not confirmed yet.', 'If you paid, we’ll still receive it and contact you; please don’t pay again.');
   }
 
   const setPaying = (on) => { paying = on; list.inert = on; };
@@ -156,9 +191,11 @@
     fetch('/api/order').then((r) => r.json()).then((r) => {
       if (!r.open) return;
       ordering = true;
+      moolrePay = Boolean(r.pay);
       $('[data-co-closed]').hidden = true;
       $('[data-co-open]').hidden = false;
-      render();
+      const back = new URLSearchParams(location.search).get('order');
+      if (back) awaitPayment(back); else render();
     }).catch(() => { /* ordering stays closed and the page says to email */ });
   }
   render();

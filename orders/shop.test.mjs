@@ -32,7 +32,7 @@ test('refuses bad bags and details', async () => {
 
 test('order, status change and customer tracking', async () => {
   const { deps, sent, data } = setup();
-  const { reference } = await placeOrder({ ...WHO, items: LOOK }, deps);
+  const { order: { reference } } = await placeOrder({ ...WHO, items: LOOK }, deps);
   assert.match(reference, REFERENCE);
   assert.equal(sent[0].chat_id, OWNER);
   assert.match(sent[0].text, /2 × Tee \(Black\), M[\s\S]*GHS 235\.00[\s\S]*1 Ring Road, Accra/);
@@ -57,7 +57,7 @@ test('order, status change and customer tracking', async () => {
 
 test('only the owner can list or change orders', async () => {
   const { deps, sent, data } = setup();
-  const { reference } = await placeOrder({ ...WHO, items: LOOK }, deps);
+  const { order: { reference } } = await placeOrder({ ...WHO, items: LOOK }, deps);
   await handleUpdate(tap(CUSTOMER, `cancelled:${reference}`), deps);
   assert.equal(JSON.parse(data.get(reference)).status, 'new');
   await handleUpdate(msg(CUSTOMER, '/orders'), deps);
@@ -68,4 +68,39 @@ test('an order the shop was not told about is not kept', async () => {
   const { deps, data } = setup(true);
   await assert.rejects(placeOrder({ ...WHO, items: LOOK }, deps));
   assert.equal(data.size, 0);
+});
+
+test('Moolre: paid only when Moolre says so, for the right amount', async () => {
+  const { deps, sent, data } = setup();
+  let answer = {};
+  const moolre = { status: async () => answer };
+  const { order, payUrl } = await placeOrder({ ...WHO, items: LOOK }, { ...deps, pay: async (o) => `https://pay.example/${o.reference}` });
+  assert.equal(payUrl, `https://pay.example/${order.reference}`);
+  assert.equal(sent.length, 0); // nothing to the shop until paid
+  await handleUpdate(msg(OWNER, '/orders'), deps);
+  assert.equal(sent.at(-1).text, 'No open orders.');
+
+  const { settle } = await import('./shop.mjs');
+  assert.equal((await settle(order.reference, { ...deps, moolre })).payment, 'awaiting');
+  answer = { paid: true, amount: 1, id: 'M1' };
+  assert.equal((await settle(order.reference, { ...deps, moolre })).payment, 'mismatch');
+  data.set(order.reference, JSON.stringify({ ...JSON.parse(data.get(order.reference)), payment: 'awaiting' }));
+  answer = { paid: true, amount: 235, id: 'M2' };
+  assert.equal((await settle(order.reference, { ...deps, moolre })).payment, 'paid');
+  assert.match(sent.at(-1).text, /New paid order[\s\S]*Paid with Moolre \(M2\)/);
+  const n = sent.length;
+  await settle(order.reference, { ...deps, moolre }); // a repeat callback
+  assert.equal(sent.length, n);
+});
+
+test('Moolre: a failed payment is not an order; an unpriced bag skips payment', async () => {
+  const { deps, sent } = setup();
+  const { order } = await placeOrder({ ...WHO, items: LOOK }, { ...deps, pay: async () => 'u' });
+  const { settle } = await import('./shop.mjs');
+  assert.equal((await settle(order.reference, { ...deps, moolre: { status: async () => ({ failed: true }) } })).payment, 'failed');
+  await handleUpdate(msg(CUSTOMER, order.reference), deps);
+  assert.match(sent.at(-1).text, /haven’t received payment/);
+  const r = await placeOrder({ ...WHO, items: [{ id: 'bag/One size', quantity: 1 }] }, { ...deps, pay: async () => 'u' });
+  assert.equal(r.payUrl, undefined);
+  assert.equal(r.order.payment, 'none');
 });

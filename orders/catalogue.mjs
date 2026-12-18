@@ -1,6 +1,7 @@
 // Written by backend/app/export.py
 export default {
  "currency": "GHS",
+ "contactEmail": "hello@lordknows.com",
  "bundleSaving": 0.1,
  "looks": [
   [

@@ -32,13 +32,17 @@ def export(out: Path) -> None:
         # orders from this copy go to the Telegram bot (functions/order.mjs)
         (out / name).write_text(r.text.replace('data-payments="off"', 'data-payments="request"'))
     site = client.get("/api/site").json()
-    shop = {"currency": site["currency"], "bundleSaving": site["bundleSaving"],
+    shop = {"currency": site["currency"], "contactEmail": site_block_email(client), "bundleSaving": site["bundleSaving"],
             "looks": [[i["id"] for i in look["items"]] for look in site["looks"]],
             "products": {k: {f: p[f] for f in ("name", "meta", "sizes", "price")} for k, p in site["products"].items()}}
     (out.parent / "orders" / "catalogue.mjs").write_text(
         "// Written by backend/app/export.py\nexport default " + json.dumps(shop, ensure_ascii=False, indent=1) + ";\n")
     rules = "".join(f"  {k}: {r.headers[k]}\n" for k in KEEP if k in r.headers)
     (out / "_headers").write_text(f"/*\n{rules}")
+
+
+def site_block_email(client) -> str:
+    return client.get("/api/site").json()["content"]["site"]["contact_email"]
 
 
 if __name__ == "__main__":

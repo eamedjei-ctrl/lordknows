@@ -52,7 +52,8 @@ const FIELDS = {
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0, 1: easy to read out
 export const REFERENCE = /^LK-\d{6}-[A-HJKMNP-Z2-9]{8}$/;
 
-export async function placeOrder(body, { shop, store, tg, owner, now = new Date() }) {
+// With `pay` (Moolre) and a priced bag, the order waits for payment and the shop hears of it once paid.
+export async function placeOrder(body, { shop, store, tg, owner, pay, now = new Date() }) {
   const lines = readBag(body?.items, shop);
   const customer = {};
   for (const [field, [rule, problem]] of Object.entries(FIELDS)) {
@@ -67,12 +68,46 @@ export async function placeOrder(body, { shop, store, tg, owner, now = new Date(
     lines: lines.map(({ name, meta, size, quantity }) => ({ name, meta, size, quantity })),
     ...quote(lines, shop), followers: [],
   };
+  order.payment = pay && order.total > 0 ? 'awaiting' : 'none';
   await store.setJSON(order.reference, order);
+  if (order.payment === 'awaiting') {
+    try {
+      return { order, payUrl: await pay(order) };
+    } catch (e) {
+      await store.delete(order.reference);
+      throw e;
+    }
+  }
   try {
     await tg('sendMessage', { chat_id: owner, text: `🛍 New order\n\n${describe(order)}`, reply_markup: buttons(order) });
   } catch (e) {
     await store.delete(order.reference); // the shop never heard about it, so don't tell the customer it was placed
     throw e;
+  }
+  return { order };
+}
+
+// Ask Moolre about an order still waiting for payment, and record the answer.
+export async function settle(reference, { store, tg, owner, moolre }) {
+  const order = REFERENCE.test(reference) ? await read(store, reference) : null;
+  if (!order) return null;
+  if (order.payment !== 'awaiting' || !moolre) return order;
+  const s = await moolre.status(reference);
+  if (s.failed) {
+    order.payment = 'failed';
+    await store.setJSON(reference, order);
+  } else if (s.paid) {
+    if (Math.round(s.amount * 100) !== Math.round(order.total * 100)) {
+      console.error(`moolre amount ${s.amount} for ${reference}, expected ${order.total}`);
+      await tg('sendMessage', { chat_id: owner, text: `⚠️ ${reference}: Moolre reports ${order.currency} ${s.amount}, but the order is ${order.currency} ${order.total.toFixed(2)}. Check it in Moolre before sending anything.` });
+      order.payment = 'mismatch';
+      await store.setJSON(reference, order);
+      return order;
+    }
+    order.payment = 'paid';
+    order.paid = { at: new Date().toISOString(), moolre: s.id };
+    await store.setJSON(reference, order);
+    await tg('sendMessage', { chat_id: owner, text: `💰 New paid order\n\n${describe(order)}`, reply_markup: buttons(order) });
   }
   return order;
 }
@@ -93,7 +128,7 @@ function describe(o) {
     o.reference, `Status: ${label(o.status)}`, '',
     ...o.lines.map((l) => `${l.quantity} × ${l.name} (${l.meta}), ${l.size}`), '',
     o.total === null ? 'Total: not priced yet' : `Total: ${o.currency} ${o.total.toFixed(2)}${o.saving ? ` (full look saving ${o.saving.toFixed(2)})` : ''}`,
-    'Not paid online', '', c.name, c.phone, c.email, `${c.address}, ${c.city}`,
+    o.payment === 'paid' ? `💰 Paid with Moolre${o.paid?.moolre ? ` (${o.paid.moolre})` : ''}` : 'Not paid online', '', c.name, c.phone, c.email, `${c.address}, ${c.city}`,
   ].join('\n').slice(0, 4000);
 }
 
@@ -111,7 +146,7 @@ async function load(store, since = '', most = Infinity) {
   const keys = blobs.map((b) => b.key).filter((k) => REFERENCE.test(k) && k.slice(3, 9) >= since).sort().slice(-most);
   const orders = [];
   for (let i = 0; i < keys.length; i += 50) orders.push(...await Promise.all(keys.slice(i, i + 50).map((k) => read(store, k))));
-  return orders.filter(Boolean);
+  return orders.filter((o) => o && !['awaiting', 'failed'].includes(o.payment)); // unpaid checkouts aren't orders
 }
 
 // A sale is an order you've confirmed, sent or delivered. Days are UTC, which is Ghana time.
@@ -185,6 +220,7 @@ export async function handleUpdate(update, { store, tg, owner, now = new Date() 
     if (/^\/orders\b/.test(text)) return say(await listOrders(store, false));
     return say(`${REFERENCE.test(reference) ? 'I can’t find that order.\n\n' : ''}/sales: sales summary\n/orders: open orders\n/all: latest orders\nOr send an order number to open it.\n\nNew orders arrive here by themselves.`);
   }
+  if (order && ['awaiting', 'failed'].includes(order.payment)) return say(`${reference}\nWe haven’t received payment for this order.`);
   if (!order) return say(REFERENCE.test(reference) ? 'I can’t find that order. Please check the number.' : 'Send me your order number to see where your order is. It looks like LK-261217-ABCD2345.');
   if (!order.followers.includes(m.chat.id) && order.followers.length < 5) {
     order.followers.push(m.chat.id);
